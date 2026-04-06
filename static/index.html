@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TRIBE VIDEOS — Neural Virality Prediction</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #000000; --bg2: #0a0a0a; --bg3: #111111;
+      --border: #1a1a1a; --green: #00ff41; --green-dim: #00cc33;
+      --green-faint: rgba(0,255,65,0.08); --yellow: #ffcc00;
+      --red: #ff3333; --text: #e0e0e0; --text-dim: #666;
+      --font: 'Space Mono', monospace;
+    }
+
+    html, body { background: var(--bg); color: var(--text); font-family: var(--font); min-height: 100vh; font-size: 14px; line-height: 1.6; }
+
+    header { border-bottom: 1px solid var(--border); padding: 24px 40px; display: flex; align-items: baseline; gap: 20px; }
+    .logo { font-size: 22px; font-weight: 700; color: var(--green); letter-spacing: 0.08em; text-transform: uppercase; }
+    .logo span { color: var(--text-dim); font-size: 11px; font-weight: 400; letter-spacing: 0.2em; text-transform: uppercase; }
+    .tagline { color: var(--text-dim); font-size: 11px; letter-spacing: 0.15em; text-transform: uppercase; margin-left: auto; }
+
+    main { max-width: 860px; margin: 0 auto; padding: 48px 24px 80px; }
+
+    #upload-zone { border: 1px dashed #2a2a2a; border-radius: 4px; padding: 64px 40px; text-align: center; cursor: pointer; transition: border-color 0.2s, background 0.2s; position: relative; background: var(--bg2); }
+    #upload-zone:hover, #upload-zone.dragover { border-color: var(--green); background: var(--green-faint); }
+    #upload-zone input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+    .upload-icon { font-size: 36px; margin-bottom: 16px; opacity: 0.5; }
+    .upload-title { font-size: 13px; font-weight: 700; color: var(--green); letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 8px; }
+    .upload-sub { font-size: 11px; color: var(--text-dim); letter-spacing: 0.05em; }
+
+    #loading { display: none; padding: 48px 0; text-align: center; }
+    .loading-label { color: var(--green); font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; margin-bottom: 24px; }
+    .spinner { display: inline-block; width: 40px; height: 40px; border: 2px solid var(--border); border-top-color: var(--green); border-radius: 50%; animation: spin 0.8s linear infinite; margin-bottom: 20px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-steps { font-size: 11px; color: var(--text-dim); list-style: none; text-align: left; display: inline-block; }
+    .loading-steps li { padding: 4px 0; letter-spacing: 0.05em; }
+    .loading-steps li.active { color: var(--green); }
+    .loading-steps li.done { color: var(--text-dim); text-decoration: line-through; }
+
+    #results { display: none; }
+
+    .section-label { font-size: 10px; letter-spacing: 0.25em; text-transform: uppercase; color: var(--text-dim); margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+
+    .score-block { margin-bottom: 40px; padding: 32px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg2); display: flex; align-items: center; gap: 32px; }
+    .score-number { font-size: 80px; font-weight: 700; line-height: 1; min-width: 120px; text-align: center; letter-spacing: -2px; }
+    .score-number.score-high { color: var(--green); }
+    .score-number.score-mid  { color: var(--yellow); }
+    .score-number.score-low  { color: var(--red); }
+    .score-meta { flex: 1; }
+    .score-label { font-size: 10px; letter-spacing: 0.25em; text-transform: uppercase; color: var(--text-dim); margin-bottom: 8px; }
+    .score-verdict { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+    .score-verdict.score-high { color: var(--green); }
+    .score-verdict.score-mid  { color: var(--yellow); }
+    .score-verdict.score-low  { color: var(--red); }
+    .score-range-note { font-size: 11px; color: var(--text-dim); }
+
+    .mock-banner { background: rgba(255,204,0,0.08); border: 1px solid rgba(255,204,0,0.3); border-radius: 4px; padding: 12px 16px; font-size: 11px; color: var(--yellow); letter-spacing: 0.05em; margin-bottom: 24px; }
+
+    /* ── 3D BRAIN ── */
+    #brain-3d-wrap { margin-bottom: 40px; }
+    #brain-canvas-outer {
+      position: relative;
+      background: #050505;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+      height: 480px;
+    }
+    #brain-canvas { display: block; width: 100%; height: 100%; }
+    #brain-loading-overlay {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; background: #050505;
+      font-size: 11px; color: var(--text-dim); letter-spacing: 0.15em; gap: 12px;
+    }
+    .brain-spinner { width: 24px; height: 24px; border: 1px solid #2a2a2a; border-top-color: var(--green); border-radius: 50%; animation: spin 0.8s linear infinite; }
+    .brain-legend {
+      position: absolute; top: 16px; right: 16px;
+      display: flex; align-items: center; gap: 10px;
+      font-size: 9px; color: #555; letter-spacing: 0.15em; text-transform: uppercase;
+    }
+    .brain-legend-bar {
+      width: 90px; height: 6px; border-radius: 2px;
+      background: linear-gradient(to right, #333, #660000, #cc3300, #ff6600, #ffcc00, #ffffff);
+    }
+    .brain-hint {
+      position: absolute; bottom: 14px; left: 16px;
+      font-size: 9px; color: #2a2a2a; letter-spacing: 0.1em; text-transform: uppercase;
+    }
+    .brain-mode-badge {
+      position: absolute; top: 16px; left: 16px;
+      font-size: 9px; color: var(--green); letter-spacing: 0.15em; text-transform: uppercase;
+      border: 1px solid #1a3a1a; background: rgba(0,255,65,0.04);
+      padding: 4px 8px; border-radius: 2px;
+    }
+
+    .regions-grid { margin-bottom: 40px; }
+    .region-row { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
+    .region-name { width: 200px; font-size: 11px; letter-spacing: 0.05em; color: var(--text); flex-shrink: 0; }
+    .region-desc { font-size: 10px; color: var(--text-dim); display: block; letter-spacing: 0.03em; }
+    .bar-track { flex: 1; height: 8px; background: var(--bg3); border-radius: 2px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 2px; transition: width 0.8s ease; background: var(--green); }
+    .bar-fill.high { background: var(--green); }
+    .bar-fill.mid  { background: var(--yellow); }
+    .bar-fill.low  { background: #444; }
+    .region-pct { width: 36px; text-align: right; font-size: 11px; color: var(--text-dim); flex-shrink: 0; }
+
+    .interpretation-block { border: 1px solid var(--border); border-radius: 4px; background: var(--bg2); padding: 28px 32px; margin-bottom: 40px; }
+    .interpretation-text { font-size: 13px; line-height: 1.85; color: var(--text); white-space: pre-wrap; }
+    .interpretation-text p { margin-bottom: 16px; }
+
+    .reset-btn { display: inline-block; background: transparent; border: 1px solid var(--green); color: var(--green); font-family: var(--font); font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; padding: 12px 24px; cursor: pointer; border-radius: 2px; transition: background 0.15s, color 0.15s; }
+    .reset-btn:hover { background: var(--green); color: var(--bg); }
+
+    #error-banner { display: none; border: 1px solid var(--red); background: rgba(255,51,51,0.05); border-radius: 4px; padding: 16px 20px; color: var(--red); font-size: 12px; margin-bottom: 24px; }
+
+    footer { text-align: center; padding: 24px; font-size: 10px; color: #333; letter-spacing: 0.1em; border-top: 1px solid var(--border); }
+
+    .cursor { display: inline-block; width: 8px; height: 14px; background: var(--green); animation: blink 1s step-end infinite; vertical-align: middle; margin-left: 2px; }
+    @keyframes blink { 50% { opacity: 0; } }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">TRIBE VIDEOS <span>// v2</span></div>
+  <div class="tagline">Neural virality prediction</div>
+</header>
+
+<main>
+  <div id="upload-zone" role="button" tabindex="0" aria-label="Upload video">
+    <input type="file" id="file-input" accept="video/*" aria-label="Choose video file" />
+    <div class="upload-icon">▶</div>
+    <div class="upload-title">Drop video here or click to upload</div>
+    <div class="upload-sub">MP4 · MOV · AVI · MKV · WEBM &nbsp;·&nbsp; Max 500MB</div>
+  </div>
+
+  <div id="error-banner"></div>
+
+  <div id="loading">
+    <div class="spinner"></div>
+    <div class="loading-label">Running neural analysis<span class="cursor"></span></div>
+    <ul class="loading-steps" id="loading-steps">
+      <li id="step-1">[ ] Uploading video</li>
+      <li id="step-2">[ ] TRIBE v2 — extracting fMRI activations</li>
+      <li id="step-3">[ ] Mapping 20,484 vertices to brain regions</li>
+      <li id="step-4">[ ] Computing virality score</li>
+      <li id="step-5">[ ] Claude — generating interpretation</li>
+    </ul>
+  </div>
+
+  <div id="results">
+    <div id="mock-banner" class="mock-banner" style="display:none"></div>
+
+    <div class="section-label">Virality Score</div>
+    <div class="score-block">
+      <div class="score-number" id="score-number">—</div>
+      <div class="score-meta">
+        <div class="score-label">Neural Virality Index</div>
+        <div class="score-verdict" id="score-verdict">—</div>
+        <div class="score-range-note">Based on limbic, visual, temporal, prefrontal, and reward cortex activation</div>
+      </div>
+    </div>
+
+    <!-- 3D Brain -->
+    <div class="section-label">3D Brain Activation Map</div>
+    <div id="brain-3d-wrap">
+      <div id="brain-canvas-outer">
+        <canvas id="brain-canvas"></canvas>
+        <div id="brain-loading-overlay">
+          <div class="brain-spinner"></div>
+          <span>LOADING CORTICAL MESH</span>
+        </div>
+        <div class="brain-legend">
+          <span>Low</span>
+          <div class="brain-legend-bar"></div>
+          <span>High</span>
+        </div>
+        <div class="brain-hint">Drag to rotate · Scroll to zoom · Two fingers to pan</div>
+        <div class="brain-mode-badge" id="brain-mode-badge">● LIVE</div>
+      </div>
+    </div>
+
+    <div class="section-label" style="margin-top:40px">Brain Region Activations</div>
+    <div class="regions-grid" id="regions-grid"></div>
+
+    <div class="section-label">Neural Interpretation</div>
+    <div class="interpretation-block">
+      <div class="interpretation-text" id="interpretation-text"></div>
+    </div>
+
+    <button class="reset-btn" id="reset-btn">↺ &nbsp; Analyze another video</button>
+  </div>
+</main>
+
+<footer>TRIBE VIDEOS &nbsp;·&nbsp; Powered by Meta TRIBE v2 + Claude &nbsp;·&nbsp; Neural fMRI Prediction</footer>
+
+<!-- ── MAIN LOGIC ── -->
+<script>
+  const uploadZone  = document.getElementById('upload-zone');
+  const fileInput   = document.getElementById('file-input');
+  const loading     = document.getElementById('loading');
+  const results     = document.getElementById('results');
+  const errorBanner = document.getElementById('error-banner');
+  const resetBtn    = document.getElementById('reset-btn');
+
+  uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+  uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+  uploadZone.addEventListener('drop', e => {
+    e.preventDefault(); uploadZone.classList.remove('dragover');
+    if (e.dataTransfer.files.length > 0) handleFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', () => { if (fileInput.files.length > 0) handleFile(fileInput.files[0]); });
+  resetBtn.addEventListener('click', resetUI);
+
+  async function handleFile(file) {
+    showLoading();
+    const formData = new FormData();
+    formData.append('file', file);
+    const steps = [1,2,3,4,5].map(i => document.getElementById('step-' + i));
+    markStep(steps[0], 'active');
+    await delay(300); markStep(steps[0], 'done'); markStep(steps[1], 'active');
+    try {
+      const fetchPromise = fetch('/analyze', { method: 'POST', body: formData });
+      await delay(1200); markStep(steps[1], 'done'); markStep(steps[2], 'active');
+      await delay(900);  markStep(steps[2], 'done'); markStep(steps[3], 'active');
+      await delay(600);  markStep(steps[3], 'done'); markStep(steps[4], 'active');
+      const response = await fetchPromise;
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({ detail: 'Unknown error' }));
+        throw new Error(err.detail || 'HTTP ' + response.status);
+      }
+      const data = await response.json();
+      markStep(steps[4], 'done');
+      await delay(400);
+      showResults(data);
+    } catch (err) {
+      showError(err.message || 'Analysis failed. Please try again.');
+    }
+  }
+
+  function markStep(el, state) {
+    el.classList.remove('active', 'done');
+    if (state === 'active') { el.textContent = el.textContent.replace('[ ]', '[>]'); el.classList.add('active'); }
+    else if (state === 'done') { el.textContent = el.textContent.replace('[>]', '[✓]').replace('[ ]', '[✓]'); el.classList.add('done'); }
+  }
+
+  function showResults(data) {
+    hideLoading();
+    uploadZone.style.display = 'none';
+
+    if (data.mock_mode) {
+      const mb = document.getElementById('mock-banner');
+      mb.textContent = '⚠ ' + (data.mock_message || 'Demo mode — simulated neural data.');
+      mb.style.display = 'block';
+    }
+    if (data.warning) {
+      const mb = document.getElementById('mock-banner');
+      mb.textContent = '⚠ ' + data.warning;
+      mb.style.display = 'block';
+    }
+
+    const score = data.virality_score;
+    const scoreEl   = document.getElementById('score-number');
+    const verdictEl = document.getElementById('score-verdict');
+    scoreEl.textContent = score;
+    if (score >= 71) {
+      scoreEl.className = 'score-number score-high'; verdictEl.className = 'score-verdict score-high'; verdictEl.textContent = 'HIGH VIRAL POTENTIAL';
+    } else if (score >= 40) {
+      scoreEl.className = 'score-number score-mid';  verdictEl.className = 'score-verdict score-mid';  verdictEl.textContent = 'MODERATE ENGAGEMENT';
+    } else {
+      scoreEl.className = 'score-number score-low';  verdictEl.className = 'score-verdict score-low';  verdictEl.textContent = 'LOW VIRAL SIGNAL';
+    }
+
+    const grid = document.getElementById('regions-grid');
+    grid.innerHTML = '';
+    const sorted = [...data.regions].sort((a, b) => b.normalized - a.normalized);
+    sorted.forEach(region => {
+      const pct = Math.round(region.normalized * 100);
+      const barClass = pct < 40 ? 'low' : pct < 70 ? 'mid' : 'high';
+      const row = document.createElement('div');
+      row.className = 'region-row';
+      row.innerHTML = `
+        <div class="region-name">${region.name}<span class="region-desc">${region.description}</span></div>
+        <div class="bar-track"><div class="bar-fill ${barClass}" style="width:0%" data-target="${pct}"></div></div>
+        <div class="region-pct">${pct}%</div>
+      `;
+      grid.appendChild(row);
+    });
+    requestAnimationFrame(() => {
+      document.querySelectorAll('.bar-fill').forEach(bar => {
+        setTimeout(() => { bar.style.width = bar.getAttribute('data-target') + '%'; }, 100);
+      });
+    });
+
+    const interpEl = document.getElementById('interpretation-text');
+    interpEl.innerHTML = (data.interpretation || '').split(/\n\n+/).map(p => `<p>${escapeHtml(p.trim())}</p>`).join('');
+
+    // Update mode badge
+    const badge = document.getElementById('brain-mode-badge');
+    if (data.mock_mode) { badge.textContent = '◌ DEMO'; badge.style.color = '#666'; badge.style.borderColor = '#333'; }
+    else { badge.textContent = '● LIVE'; badge.style.color = 'var(--green)'; badge.style.borderColor = '#1a3a1a'; }
+
+    results.style.display = 'block';
+
+    // Init 3D brain — defer one frame so the DOM has laid out and canvas has real dimensions
+    if (data.vertex_activations && window.brainViz) {
+      requestAnimationFrame(() => window.brainViz.show(data.vertex_activations));
+    }
+  }
+
+  function showLoading() {
+    errorBanner.style.display = 'none'; uploadZone.style.display = 'none';
+    results.style.display = 'none'; loading.style.display = 'block';
+    ['step-1','step-2','step-3','step-4','step-5'].forEach((id, i) => {
+      const labels = ['[ ] Uploading video','[ ] TRIBE v2 — extracting fMRI activations','[ ] Mapping 20,484 vertices to brain regions','[ ] Computing virality score','[ ] Claude — generating interpretation'];
+      const el = document.getElementById(id); el.textContent = labels[i]; el.className = '';
+    });
+  }
+  function hideLoading() { loading.style.display = 'none'; }
+  function showError(msg) { hideLoading(); uploadZone.style.display = 'block'; errorBanner.textContent = '✗ ' + msg; errorBanner.style.display = 'block'; fileInput.value = ''; }
+  function resetUI() {
+    results.style.display = 'none'; uploadZone.style.display = 'block';
+    errorBanner.style.display = 'none'; document.getElementById('mock-banner').style.display = 'none';
+    fileInput.value = '';
+    window.brainViz && window.brainViz.clear();
+  }
+  function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+  function escapeHtml(str) { return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;'); }
+</script>
+
+<!-- ── THREE.JS 3D BRAIN ── -->
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+let renderer, scene, camera, controls, lhMesh, rhMesh, animId;
+let cachedMesh = null;
+
+// Fire colormap: dark gray → dark red → orange → yellow → white
+function brainColor(t) {
+  t = Math.max(0, Math.min(1, t));
+  if (t < 0.10) {
+    const g = 0.40 + t / 0.10 * 0.25;
+    return [g * 0.95, g * 0.90, g * 0.88];   // warm gray (inactive cortex)
+  }
+  const f = (t - 0.10) / 0.90;
+  if (f < 0.20) { const s = f / 0.20; return [0.4 + s * 0.6, 0, 0]; }           // gray→red
+  if (f < 0.50) { const s = (f - 0.20) / 0.30; return [1, s * 0.55, 0]; }       // red→orange
+  if (f < 0.75) { const s = (f - 0.50) / 0.25; return [1, 0.55 + s * 0.45, 0]; } // orange→yellow
+  const s = (f - 0.75) / 0.25; return [1, 1, s * 0.9];                           // yellow→near-white
+}
+
+function buildGeometry(verts, faces, activations) {
+  const geometry = new THREE.BufferGeometry();
+  const n = verts.length;
+  const positions = new Float32Array(n * 3);
+  const colors    = new Float32Array(n * 3);
+
+  for (let i = 0; i < n; i++) {
+    positions[i*3]   = verts[i][0];
+    positions[i*3+1] = verts[i][1];
+    positions[i*3+2] = verts[i][2];
+    const [r, g, b] = brainColor(activations[i] !== undefined ? activations[i] : 0.05);
+    colors[i*3] = r; colors[i*3+1] = g; colors[i*3+2] = b;
+  }
+
+  const indices = new Uint32Array(faces.length * 3);
+  for (let i = 0; i < faces.length; i++) {
+    indices[i*3] = faces[i][0]; indices[i*3+1] = faces[i][1]; indices[i*3+2] = faces[i][2];
+  }
+
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('color',    new THREE.BufferAttribute(colors, 3));
+  geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function initScene(canvas) {
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  canvas.width  = w * window.devicePixelRatio;
+  canvas.height = h * window.devicePixelRatio;
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x050505);
+
+  camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 1000);
+  camera.position.set(0, 20, 270);
+
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.setSize(w, h);
+
+  // Lights — front, back, rim
+  const amb = new THREE.AmbientLight(0xffffff, 0.35);
+  const d1  = new THREE.DirectionalLight(0xffffff, 0.9);
+  d1.position.set(80, 120, 120);
+  const d2  = new THREE.DirectionalLight(0x8899ff, 0.3);
+  d2.position.set(-100, -60, -80);
+  const rim = new THREE.DirectionalLight(0xffffff, 0.2);
+  rim.position.set(0, -100, 0);
+  scene.add(amb, d1, d2, rim);
+
+  controls = new OrbitControls(camera, canvas);
+  controls.enableDamping  = true;
+  controls.dampingFactor  = 0.06;
+  controls.minDistance    = 80;
+  controls.maxDistance    = 500;
+  controls.autoRotate     = true;
+  controls.autoRotateSpeed = 0.6;
+
+  // Stop auto-rotate on user interaction
+  canvas.addEventListener('pointerdown', () => { controls.autoRotate = false; });
+}
+
+function startLoop() {
+  if (animId) cancelAnimationFrame(animId);
+  function animate() {
+    animId = requestAnimationFrame(animate);
+    controls.update();
+    renderer.render(scene, camera);
+  }
+  animate();
+}
+
+window.brainViz = {
+  async show(activations) {
+    const overlay = document.getElementById('brain-loading-overlay');
+    const canvas  = document.getElementById('brain-canvas');
+
+    overlay.style.display = 'flex';
+
+    try {
+      if (!renderer) initScene(canvas);
+
+      // Remove old brain meshes
+      if (lhMesh) { scene.remove(lhMesh); lhMesh.geometry.dispose(); lhMesh = null; }
+      if (rhMesh) { scene.remove(rhMesh); rhMesh.geometry.dispose(); rhMesh = null; }
+
+      // Load mesh (cached after first fetch)
+      if (!cachedMesh) {
+        const res = await fetch('/mesh');
+        if (!res.ok) throw new Error('Mesh fetch failed');
+        cachedMesh = await res.json();
+      }
+
+      const lhCount = cachedMesh.left.vertices.length;
+      const lhAct   = activations.slice(0, lhCount);
+      const rhAct   = activations.slice(lhCount);
+
+      const mat = new THREE.MeshPhongMaterial({
+        vertexColors: true,
+        shininess: 15,
+        specular: new THREE.Color(0x222222),
+        side: THREE.DoubleSide,
+      });
+
+      lhMesh = new THREE.Mesh(buildGeometry(cachedMesh.left.vertices,  cachedMesh.left.faces,  lhAct), mat);
+      rhMesh = new THREE.Mesh(buildGeometry(cachedMesh.right.vertices, cachedMesh.right.faces, rhAct), mat.clone());
+
+      scene.add(lhMesh, rhMesh);
+
+      // Center brain
+      const box = new THREE.Box3().setFromObject(lhMesh).union(new THREE.Box3().setFromObject(rhMesh));
+      const center = new THREE.Vector3();
+      box.getCenter(center);
+      lhMesh.position.sub(center);
+      rhMesh.position.sub(center);
+
+      overlay.style.display = 'none';
+      startLoop();
+
+    } catch (e) {
+      console.warn('Brain viz error:', e);
+      overlay.innerHTML = '<span style="color:#555;font-size:10px;letter-spacing:0.1em">3D MESH UNAVAILABLE — install nilearn</span>';
+    }
+  },
+
+  clear() {
+    if (animId) { cancelAnimationFrame(animId); animId = null; }
+    if (lhMesh) { scene.remove(lhMesh); lhMesh.geometry.dispose(); lhMesh = null; }
+    if (rhMesh) { scene.remove(rhMesh); rhMesh.geometry.dispose(); rhMesh = null; }
+    const overlay = document.getElementById('brain-loading-overlay');
+    overlay.innerHTML = '<div class="brain-spinner"></div><span>LOADING CORTICAL MESH</span>';
+    overlay.style.display = 'flex';
+  }
+};
+</script>
+
+</body>
+</html>

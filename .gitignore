@@ -1,0 +1,16 @@
+# Python
+backend/venv/
+backend/__pycache__/
+backend/*.pyc
+backend/.tribe_cache/
+
+# Env
+.env
+
+# macOS
+.DS_Store
+*.DS_Store
+
+# Temp
+*.tmp
+*.log
